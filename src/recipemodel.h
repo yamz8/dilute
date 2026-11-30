@@ -90,6 +90,8 @@ public:
 
     // The draft as a recipe, and per row what kept it from parsing.
     Recipe recipe(QStringList *rowErrors = nullptr) const;
+    // Empty when the volume field parses. A blank or a word is not "zero".
+    QString volumeError() const;
     void setRecipe(const Recipe &recipe, const QString &path = {});
 
 signals:

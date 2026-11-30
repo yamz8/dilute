@@ -369,7 +369,7 @@ Quantity q(double value, const char *symbol) { return {value, Units::unit(symbol
 
 QList<Recipe> presets() {
     return {
-        {"PBS", tr("1X, pH 7.4. Dissolve in 80% of the volume, adjust the pH with HCl, then bring to volume."),
+        {"PBS", tr("1X, pH 7.4. Na2HPO4 is anhydrous. Dissolve in 80% of the volume, adjust the pH with HCl, then bring to volume."),
          q(1, "L"),
          {{"NaCl", 58.44, q(137, "mM"), {}},
           {"KCl", 74.55, q(2.7, "mM"), {}},

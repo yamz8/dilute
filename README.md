@@ -28,7 +28,8 @@ and volumes under the smallest you can pipette (0.5 µL unless you change it)
 are flagged. Recent calculations are kept in the history.
 
 Ctrl+E shows the recipe card, with the date, the components, the amounts and
-a box to tick for each, and saves it as PDF or SVG to print.
+a box to tick for each, and saves it as PDF or SVG to print. A series that
+does not fit one page continues on the next, including the notes.
 
 Dilute follows the Omarchy theme and language as they change.
 

@@ -70,10 +70,9 @@ QJsonDocument readJson(const QString &path) {
     return QJsonDocument::fromJson(file.readAll());
 }
 
-void writeJson(const QString &path, const QJsonDocument &document) {
+bool writeJson(const QString &path, const QJsonDocument &document, QString *error) {
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QString error;
-    writeAtomically(path, document.toJson(), &error);
+    return writeAtomically(path, document.toJson(), error);
 }
 } // namespace
 
@@ -123,9 +122,12 @@ void Backend::setMinimumPipette(double microliters) {
 }
 
 void Backend::saveSettings() {
-    writeJson(m_paths.config + "/settings.json",
-              QJsonDocument(QJsonObject{{"significantFigures", m_settings.significantFigures},
-                                        {"minimumPipetteMicroliters", m_settings.minimumPipetteLiters * 1e6}}));
+    const QString path = m_paths.config + "/settings.json";
+    QString error;
+    if (!writeJson(path, QJsonDocument(QJsonObject{{"significantFigures", m_settings.significantFigures},
+                                                   {"minimumPipetteMicroliters", m_settings.minimumPipetteLiters * 1e6}}),
+                   &error))
+        notify(tr("Couldn't write %1: %2").arg(path, error), true);
 }
 
 QStringList Backend::units(const QString &kind) const {
@@ -321,8 +323,19 @@ void Backend::remember(int tab, const QVariantMap &inputs, const QString &summar
     if (!m_history.isEmpty()) {
         const QVariantMap last = m_history.first().toMap();
         const QDateTime then = QDateTime::fromString(last.value("time").toString(), Qt::ISODate);
-        if (last.value("summary") == summary)
+        // The summary of a buffer or a series often omits the value that just
+        // changed (a concentration, a transfer volume). Keep the one entry,
+        // but store the inputs the person would restore.
+        if (last.value("summary") == summary) {
+            if (last.value("inputs") == inputs)
+                return;
+            QVariantMap updated = entry;
+            updated["time"] = last.value("time");
+            m_history[0] = updated;
+            saveHistory();
+            emit historyChanged();
             return;
+        }
         if (last.value("tab").toInt() == tab && then.secsTo(now) < 30)
             m_history.removeFirst();
     }
@@ -340,7 +353,10 @@ void Backend::clearHistory() {
 }
 
 void Backend::saveHistory() {
-    writeJson(m_paths.state + "/history.json", QJsonDocument(QJsonArray::fromVariantList(m_history)));
+    const QString path = m_paths.state + "/history.json";
+    QString error;
+    if (!writeJson(path, QJsonDocument(QJsonArray::fromVariantList(m_history)), &error))
+        notify(tr("Couldn't write %1: %2").arg(path, error), true);
 }
 
 QVariantList Backend::reagents() const {
@@ -352,23 +368,24 @@ QVariantList Backend::reagents() const {
     return list;
 }
 
-void Backend::setReagent(int index, const QString &name, const QString &mw) {
+bool Backend::setReagent(int index, const QString &name, const QString &mw) {
     if (index < 0 || index >= m_reagents.size())
-        return;
+        return false;
     double weight = 0;
     if (!mw.trimmed().isEmpty()) {
         const auto parsed = Units::parseNumber(mw, QLocale());
         if (!parsed || *parsed <= 0) {
             notify(tr("%1: “%2” isn't a number").arg(tr("Molecular weight"), mw), true);
-            return;
+            return false;
         }
         weight = *parsed;
     }
     if (m_reagents[index].name == name && m_reagents[index].mw == weight)
-        return;
+        return true;
     m_reagents[index] = {name, weight};
     saveReagents();
     emit reagentsChanged();
+    return true;
 }
 
 void Backend::addReagent() {
@@ -395,7 +412,10 @@ void Backend::saveReagents() {
     QJsonArray list;
     for (const auto &reagent : m_reagents)
         list << QJsonObject{{"name", reagent.name}, {"mw", reagent.mw}};
-    writeJson(m_paths.data + "/reagents.json", QJsonDocument(list));
+    const QString path = m_paths.data + "/reagents.json";
+    QString error;
+    if (!writeJson(path, QJsonDocument(list), &error))
+        notify(tr("Couldn't write %1: %2").arg(path, error), true);
 }
 
 bool Backend::writeCard(const QString &path, const QVariantMap &card, const QString &format, QString *error) {
@@ -442,7 +462,7 @@ void Backend::saveRecipe(const QVariantMap &map) {
         name = "recipe";
     const QString suggested = (QDir(documents).exists() ? documents : QDir::homePath()) + "/" + name + ".dilute";
     m_picker->save(tr("Save recipe"), suggested, {{tr("dilute recipe"), {"*.dilute"}}}, [this, recipe](QString path) {
-        if (QFileInfo(path).suffix() != "dilute")
+        if (QFileInfo(path).suffix().compare("dilute", Qt::CaseInsensitive) != 0)
             path += ".dilute";
         QString error;
         if (RecipeFile::save(path, recipe, &error))

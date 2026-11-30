@@ -3,12 +3,21 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <unistd.h>
 #include <cmath>
+
+#include "card.h"
 
 #include "backend.h"
 #include "calc.h"
@@ -16,6 +25,7 @@
 #include "filepicker.h"
 #include "recipefile.h"
 #include "recipemodel.h"
+#include "spacekey.h"
 #include "theme.h"
 #include "translator.h"
 #include "units.h"
@@ -178,6 +188,7 @@ private slots:
         QTest::newRow("no number") << "mM";
         QTest::newRow("no unit") << "10";
         QTest::newRow("bare percent") << "5%";
+        QTest::newRow("bare m") << "1m";
         QTest::newRow("unknown unit") << "10 furlongs";
         QTest::newRow("empty") << "";
     }
@@ -580,7 +591,10 @@ private slots:
     void historyKeepsRecentCalculations() {
         QTemporaryDir dir;
         Backend backend(nullptr, tempPaths(dir));
-        backend.remember(0, {}, "first");
+        backend.remember(0, {{"c1", "10"}}, "first");
+        backend.remember(0, {{"c1", "12"}}, "first");
+        QCOMPARE(backend.history().size(), 1);
+        QCOMPARE(backend.history().first().toMap().value("inputs").toMap().value("c1").toString(), QString("12"));
         backend.remember(0, {}, "first, still typing");
         QCOMPARE(backend.history().size(), 1);
         backend.remember(2, {}, "another calculator");
@@ -662,6 +676,55 @@ private slots:
         QCOMPARE(model.volumeText(), QString("500"));
     }
 
+    void savePresetDoesNotForgetTheOpenFile() {
+        QTemporaryDir dir;
+        FakePicker picker;
+        Backend backend(&picker, tempPaths(dir));
+        RecipeModel model(&backend);
+        model.loadPreset("PBS");
+        picker.answer = dir.filePath("open.dilute");
+        model.save();
+        model.setVolume("250", "mL");
+        QVERIFY(model.dirty());
+        model.setName("Bench PBS");
+        model.savePreset();
+        QVERIFY(model.dirty());
+        QCOMPARE(model.filePath(), dir.filePath("open.dilute"));
+        QFile openFile(dir.filePath("open.dilute"));
+        QVERIFY(openFile.open(QIODevice::ReadOnly));
+        QVERIFY(openFile.readAll().contains("1 L"));
+        QVERIFY(QFile::exists(tempPaths(dir).data + "/recipes/Bench PBS.dilute"));
+    }
+
+    void nonsenseVolumeIsNotZero() {
+        QTemporaryDir dir;
+        Backend backend(nullptr, tempPaths(dir));
+        RecipeModel model(&backend);
+        model.setVolume("abc", "mL");
+        QVERIFY(model.result().value("error").toString().contains("abc"));
+        QVERIFY(!model.result().value("error").toString().contains("more than zero"));
+    }
+
+    void longCardKeepsEveryTube() {
+        Card card;
+        card.title = "Serial";
+        card.headers = {"Tube", "Dilution", "Diluent", "Concentration"};
+        for (int i = 1; i <= 96; ++i)
+            card.rows << QStringList{QString("Tube %1").arg(i), "1:10", "900 µL", "1 nM"};
+        card.notes = {"The last tube keeps the final transfer; discard 100 µL to match the others."};
+        QVERIFY(cardPageCount(card) > 1);
+        QTemporaryDir dir;
+        const QString path = dir.filePath("card.svg");
+        QString error;
+        QVERIFY2(writeCardSvg(path, card, &error), qPrintable(error));
+        QFile svg(path);
+        QVERIFY(svg.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(svg.readAll());
+        QVERIFY(text.contains("Tube 96"));
+        QVERIFY(text.contains("discard"));
+        QVERIFY(text.contains("Continued"));
+    }
+
     void recipeModelRefusesToSaveErrors() {
         QTemporaryDir dir;
         FakePicker picker;
@@ -705,29 +768,53 @@ private slots:
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QString("#FFD60A"));
-        QCOMPARE(theme.accentForeground(), QString("black"));
+        QCOMPARE(theme.accent(), QColor("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QColor("black"));
+        QVERIFY(!theme.light());
+        QCOMPARE(theme.background(), QColor("#0e0e10"));
     }
 
-    void themeReadsAccent() {
+    void themeReadsThePalette() {
         QTemporaryDir dir;
-        QDir(dir.path()).mkpath("theme");
-        write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\n");
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        write(dir.path() + "/theme/colors.toml", "mode = \"light\"\n"
+                                                 "theme_type = \"dark\"\n"
+                                                 "accent = \"#112233\"\n"
+                                                 "bg = #fafafa # paper\n"
+                                                 "foreground = '#202020'\n"
+                                                 "color1 = \"#aa0000\"\n");
         Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QString("#112233"));
-        QCOMPARE(theme.accentForeground(), QString("white"));
+        QCOMPARE(theme.accent(), QColor("#112233"));
+        QCOMPARE(theme.accentForeground(), QColor("white"));
+        QCOMPARE(theme.background(), QColor("#fafafa"));
+        QCOMPARE(theme.foreground(), QColor("#202020"));
+        QCOMPARE(theme.colors().value("red").value<QColor>(), QColor("#aa0000"));
+        QVERIFY(theme.light());
     }
 
-    void themeFollowsHyprlandRounding() {
-        QTemporaryDir dir;
-        const QString response = dir.filePath("response.json"), command = dir.filePath("hyprctl");
-        write(command, "#!/bin/sh\ncat '" + response.toUtf8() + "'\n");
-        QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        write(response, "{\"int\":0}");
-        Theme theme(dir.path(), nullptr, command);
-        QCOMPARE(theme.radius(), 0);
-        write(response, "{\"int\":6}");
-        QTRY_COMPARE(theme.radius(), 6);
+    void themeAsksHyprlandAgainOnlyWhenItReloads() {
+        QTemporaryDir dir, hypr;
+        const QString command = fakeHyprctl(hypr.path());
+        write(hypr.filePath("response.json"), "{\"int\":4}");
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+
+        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        QTRY_VERIFY(events.hasPendingConnections());
+        QLocalSocket *hyprland = events.nextPendingConnection();
+        QTRY_COMPARE(lines(hypr.filePath("calls")), 2);
+        QTRY_COMPARE(theme.radius(), 4);
+
+        write(hypr.filePath("response.json"), "{\"int\":10}");
+        QTest::qWait(300);
+        QCOMPARE(lines(hypr.filePath("calls")), 2);
+        hyprland->write("activewindow>>kitty,~\nconfigrel");
+        hyprland->flush();
+        QTest::qWait(100);
+        QCOMPARE(lines(hypr.filePath("calls")), 2);
+        hyprland->write("oaded>>\n");
+        QTRY_COMPARE(theme.radius(), 10);
+        QCOMPARE(lines(hypr.filePath("calls")), 3);
     }
 
     void translatorFallsBackToEnglish() {
@@ -799,11 +886,89 @@ private slots:
                 QVERIFY2(english.value(string).isObject(), qPrintable("en.json needs plural forms for " + string));
     }
 
+    void recipeJsonBringsWaterToVolume() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("out.json");
+        fflush(stdout);
+        const int saved = dup(fileno(stdout));
+        QVERIFY(freopen(path.toLocal8Bit().constData(), "w", stdout));
+        const int code = runCli({"dilute", "recipe", "pbs", "--vol", "500mL", "--json"});
+        fflush(stdout);
+        dup2(saved, fileno(stdout));
+        close(saved);
+        QCOMPARE(code, 0);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject water = QJsonDocument::fromJson(file.readAll()).object().value("water").toObject();
+        QVERIFY(water.value("bringToVolume").toBool());
+        QVERIFY(water.value("text").toString().startsWith("to "));
+        // The number is the whole volume: not an extra 500 mL to pipette on top of the salts.
+        QVERIFY(qAbs(water.value("value").toDouble() - 500) < 0.01);
+    }
+
+    void windowLoadsWithoutWarningsAndEscapeKeepsTheRecipe() {
+        QQuickStyle::setStyle("Material");
+        QTemporaryDir dir;
+        QFile language(dir.filePath("language"));
+        QVERIFY(language.open(QIODevice::WriteOnly));
+        language.write("en\n");
+        language.close();
+        Translator translator(dir.filePath("language"), QString(SRCDIR) + "/i18n");
+        Theme theme(dir.filePath("no-theme"));
+        FakePicker picker;
+        Backend backend(&picker, tempPaths(dir));
+        RecipeModel recipe(&backend);
+        SpaceKey space;
+        qmlRegisterType<CardView>("Dilute", 1, 0, "CardView");
+
+        QStringList warnings;
+        QQmlApplicationEngine engine;
+        QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("recipe", &recipe);
+        engine.rootContext()->setContextProperty("spaceKey", &space);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        warnings.removeIf([](const QString &warning) { return warning.contains("layoutDirection"); });
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        recipe.loadPreset("PBS");
+        recipe.setName("Changed PBS");
+        QVERIFY(recipe.dirty());
+        QMetaObject::invokeMethod(window, "quit");
+        QObject *dialog = nullptr;
+        QTRY_VERIFY(dialog = window->findChild<QObject *>("unsaved"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QVERIFY(recipe.dirty());
+        QCOMPARE(recipe.name(), QString("Changed PBS"));
+    }
+
 private:
     static void write(const QString &path, const QByteArray &contents) {
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(contents);
+    }
+    static int lines(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+    }
+    QString fakeHyprctl(const QString &directory) {
+        const QString command = directory + "/hyprctl";
+        write(command, "#!/bin/bash\necho >> '" + directory.toUtf8() + "/calls'\ncat '" + directory.toUtf8() + "/response.json'\n");
+        QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        return command;
     }
     static QJsonObject catalog(const QString &code) {
         QFile file(QString(SRCDIR) + "/i18n/" + code + ".json");

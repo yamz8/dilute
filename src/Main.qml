@@ -11,11 +11,12 @@ ApplicationWindow {
     minimumHeight: 640
     visible: true
     title: (recipe.dirty ? "● " : "") + (recipe.fileName !== "" ? recipe.fileName + " — Dilute" : "Dilute")
-    color: "#0e0e10"
+    color: theme.background
 
-    Material.theme: Material.Dark
+    Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
-    Material.roundedScale: theme.radius
+    Material.background: theme.background
+    Material.foreground: theme.foreground
 
     property int currentTab: 0
     property bool helpVisible: false
@@ -24,6 +25,8 @@ ApplicationWindow {
     property var pendingAction: null
     readonly property var pages: [dilutionPage, molarityPage, serialPage, bufferPage]
     readonly property var page: pages[currentTab]
+    readonly property bool modalOpen: unsavedDialog.opened || exportSheet.opened || molarityPage.editorOpen
+    readonly property color hairline: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
 
     // Anything that would drop an unsaved recipe asks first.
     function guard(action) {
@@ -74,26 +77,28 @@ ApplicationWindow {
     }
 
     // Single keys go to the field being typed in; they work once Esc leaves it.
-    Shortcut { sequences: ["?", "Shift+?"]; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: win.quit() }
-    Shortcut { sequence: "H"; context: Qt.ApplicationShortcut; onActivated: win.historyVisible = !win.historyVisible }
-    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; onActivated: win.newCalculation() }
-    Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 0 }
-    Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 1 }
-    Shortcut { sequence: "3"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 2 }
-    Shortcut { sequence: "4"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 3 }
-    Shortcut { sequence: "Ctrl+1"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 0 }
-    Shortcut { sequence: "Ctrl+2"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 1 }
-    Shortcut { sequence: "Ctrl+3"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 2 }
-    Shortcut { sequence: "Ctrl+4"; context: Qt.ApplicationShortcut; onActivated: win.currentTab = 3 }
-    Shortcut { sequence: "Ctrl+S"; context: Qt.ApplicationShortcut; onActivated: win.save() }
-    Shortcut { sequence: "Ctrl+O"; context: Qt.ApplicationShortcut; onActivated: win.openRecipe() }
-    Shortcut { sequence: "Ctrl+E"; context: Qt.ApplicationShortcut; onActivated: win.showCard() }
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: if (win.currentTab === 3) recipe.undo() }
-    Shortcut { sequences: ["Ctrl+Shift+Z", StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: if (win.currentTab === 3) recipe.redo() }
+    // Window context, not application: a dialog keeps Escape and Space.
+    Shortcut { sequences: ["?", "Shift+?"]; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Q"; onActivated: win.quit() }
+    Shortcut { sequence: "H"; onActivated: win.historyVisible = !win.historyVisible }
+    Shortcut { sequence: "N"; onActivated: win.newCalculation() }
+    Shortcut { sequence: "1"; onActivated: win.currentTab = 0 }
+    Shortcut { sequence: "2"; onActivated: win.currentTab = 1 }
+    Shortcut { sequence: "3"; onActivated: win.currentTab = 2 }
+    Shortcut { sequence: "4"; onActivated: win.currentTab = 3 }
+    Shortcut { sequence: "Ctrl+1"; onActivated: win.currentTab = 0 }
+    Shortcut { sequence: "Ctrl+2"; onActivated: win.currentTab = 1 }
+    Shortcut { sequence: "Ctrl+3"; onActivated: win.currentTab = 2 }
+    Shortcut { sequence: "Ctrl+4"; onActivated: win.currentTab = 3 }
+    Shortcut { sequence: "Ctrl+S"; onActivated: win.save() }
+    Shortcut { sequence: "Ctrl+O"; onActivated: win.openRecipe() }
+    Shortcut { sequence: "Ctrl+E"; onActivated: win.showCard() }
+    Shortcut { sequences: [StandardKey.Undo]; onActivated: if (win.currentTab === 3) recipe.undo() }
+    Shortcut { sequences: ["Ctrl+Shift+Z", StandardKey.Redo]; onActivated: if (win.currentTab === 3) recipe.redo() }
     Shortcut {
         sequence: "Escape"
-        context: Qt.ApplicationShortcut
+        // A modal dialog closes itself on Escape, taking the answer that loses nothing.
+        enabled: !win.modalOpen
         onActivated: {
             if (win.helpVisible) win.helpVisible = false
             else if (win.historyVisible) win.historyVisible = false
@@ -124,67 +129,86 @@ ApplicationWindow {
             spacing: 0
 
             Rectangle {
+                id: headerBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: 60
-                color: "#141416"
+                Layout.preferredHeight: header.implicitHeight + 8
+                color: theme.panel
 
-                RowLayout {
+                ColumnLayout {
+                    id: header
                     anchors.fill: parent
                     anchors.leftMargin: 16
                     anchors.rightMargin: 16
-                    spacing: 16
+                    anchors.topMargin: 4
+                    anchors.bottomMargin: 4
+                    spacing: 2
 
-                    TabBar {
-                        id: tabs
-                        currentIndex: win.currentTab
-                        onCurrentIndexChanged: win.currentTab = currentIndex
-                        background: null
-                        Repeater {
-                            model: [qsTr("Dilution"), qsTr("Molarity"), qsTr("Serial dilution"), qsTr("Buffer recipe")]
-                            delegate: TabButton {
-                                required property string modelData
-                                required property int index
-                                text: (index + 1) + "   " + modelData
-                                width: implicitWidth
-                                focusPolicy: Qt.NoFocus
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        TabBar {
+                            id: tabs
+                            Layout.fillWidth: true
+                            currentIndex: win.currentTab
+                            onCurrentIndexChanged: win.currentTab = currentIndex
+                            background: null
+                            Repeater {
+                                model: [qsTr("Dilution"), qsTr("Molarity"), qsTr("Serial dilution"), qsTr("Buffer recipe")]
+                                delegate: TabButton {
+                                    required property string modelData
+                                    required property int index
+                                    text: (index + 1) + "   " + modelData
+                                    width: implicitWidth
+                                    focusPolicy: Qt.NoFocus
+                                }
                             }
                         }
-                    }
-                    Item { Layout.fillWidth: true }
-                    Label { text: qsTr("Significant figures"); color: "#a1a1aa" }
-                    SpinBox {
-                        from: 1
-                        to: 8
-                        value: backend.significantFigures
-                        Material.roundedScale: theme.radius
-                        onValueModified: backend.significantFigures = value
-                    }
-                    Label { text: qsTr("Smallest pipette volume"); color: "#a1a1aa" }
-                    TextField {
-                        id: minimum
-                        Layout.preferredWidth: 72
-                        text: { translator.language; return Number(backend.minimumPipette).toLocaleString(Qt.locale(), 'f', 2) }
-                        selectByMouse: true
-                        inputMethodHints: Qt.ImhFormattedNumbersOnly
-                        Material.roundedScale: theme.radius
-                        onEditingFinished: {
-                            let value = NaN
-                            try { value = Number.fromLocaleString(Qt.locale(), text) } catch (e) { value = Number(text) }
-                            if (isNaN(value) || value < 0) {
-                                backend.notify(qsTr("“%1” isn't a number").arg(text), true)
-                                text = Number(backend.minimumPipette).toLocaleString(Qt.locale(), 'f', 2)
-                            } else {
-                                backend.minimumPipette = value
-                            }
+                        ToolButton {
+                            text: qsTr("History")
+                            checkable: true
+                            checked: win.historyVisible
+                            focusPolicy: Qt.NoFocus
+                            onClicked: win.historyVisible = checked
                         }
                     }
-                    Label { text: "µL"; color: "#a1a1aa" }
-                    ToolButton {
-                        text: qsTr("History")
-                        checkable: true
-                        checked: win.historyVisible
-                        focusPolicy: Qt.NoFocus
-                        onClicked: win.historyVisible = checked
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label {
+                            text: qsTr("Significant figures")
+                            color: theme.muted
+                        }
+                        SpinBox {
+                            from: 1
+                            to: 8
+                            value: backend.significantFigures
+                            Material.roundedScale: theme.radius
+                            onValueModified: backend.significantFigures = value
+                        }
+                        Item { Layout.fillWidth: true; Layout.minimumWidth: 8 }
+                        Label {
+                            text: qsTr("Smallest pipette volume")
+                            color: theme.muted
+                        }
+                        TextField {
+                            id: minimum
+                            Layout.preferredWidth: 72
+                            text: { translator.language; return Number(backend.minimumPipette).toLocaleString(Qt.locale(), 'f', 2) }
+                            selectByMouse: true
+                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                            Material.roundedScale: theme.radius
+                            onEditingFinished: {
+                                let value = NaN
+                                try { value = Number.fromLocaleString(Qt.locale(), text) } catch (e) { value = Number(text) }
+                                if (isNaN(value) || value < 0) {
+                                    backend.notify(qsTr("“%1” isn't a number").arg(text), true)
+                                    text = Number(backend.minimumPipette).toLocaleString(Qt.locale(), 'f', 2)
+                                } else {
+                                    backend.minimumPipette = value
+                                }
+                            }
+                        }
+                        Label { text: "µL"; color: theme.muted }
                     }
                 }
             }
@@ -225,7 +249,7 @@ ApplicationWindow {
                 leftPadding: 16
                 verticalAlignment: Text.AlignVCenter
                 text: qsTr("? shortcuts   ·   Esc leaves a field   ·   Space copies   ·   Ctrl+E recipe card")
-                color: "#71717a"
+                color: theme.muted
                 font.pixelSize: 12
             }
         }
@@ -235,7 +259,7 @@ ApplicationWindow {
     // keeps its width.
     HistoryPanel {
         x: content.LayoutMirroring.enabled ? 0 : parent.width - width
-        y: 60
+        y: headerBar.height
         width: 340
         height: stack.height
         visible: win.historyVisible
@@ -265,8 +289,8 @@ ApplicationWindow {
         width: Math.min(toastLabel.implicitWidth + 40, parent.width - 48)
         height: toastLabel.implicitHeight + 20
         radius: theme.radius
-        color: toast.error ? "#3b1d1f" : "#27272a"
-        border.color: toast.error ? "#ff6b6b" : theme.accent
+        color: theme.panel
+        border.color: toast.error ? theme.danger : theme.accent
         opacity: 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 180 } }
@@ -275,6 +299,7 @@ ApplicationWindow {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, toast.parent.width - 88)
             wrapMode: Text.Wrap
+            color: toast.error ? theme.danger : theme.foreground
             horizontalAlignment: Text.AlignHCenter
         }
         Timer {
@@ -286,8 +311,10 @@ ApplicationWindow {
 
     Dialog {
         id: unsavedDialog
+        objectName: "unsaved"
         anchors.centerIn: parent
         modal: true
+        focus: true
         title: qsTr("Discard the unsaved recipe?")
         Material.roundedScale: theme.radius
         Label { text: qsTr("Your changes to the buffer recipe aren't saved.") }

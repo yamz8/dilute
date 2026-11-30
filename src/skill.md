@@ -35,7 +35,10 @@ rather than guess.
   a series where each tube gets `--vol` from the one before plus diluent.
 - `dilute recipe <file.dilute|preset> --vol 500mL --json` works out what to
   weigh and pipette. `dilute recipe --list` names the presets. `--save
-  out.dilute` writes the scaled recipe.
+  out.dilute` writes the scaled recipe. `water` is brought to volume after the
+  solids dissolve (`"bringToVolume": true`, `"text": "to 500 mL"`). Its number
+  is the remainder after the liquid components, which is the whole volume when
+  everything is weighed: do not pipette that much water and then add the salts.
 - `dilute convert 150mM --to mg/mL --mw 58.44` converts one quantity.
 - `--sig N` sets significant figures (default 3), `--min-pipette 0.5uL` the
   smallest volume that's not flagged.

@@ -6,8 +6,8 @@ import QtQuick.Layouts
 // Recent calculations, newest first. Clicking one puts it back.
 Rectangle {
     id: panel
-    color: "#18181b"
-    border.color: Qt.rgba(1, 1, 1, 0.08)
+    color: theme.panel
+    border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
 
     signal picked(var entry)
     readonly property var tabNames: [qsTr("Dilution"), qsTr("Molarity"), qsTr("Serial dilution"), qsTr("Buffer recipe")]
@@ -38,7 +38,7 @@ Rectangle {
             visible: backend.history.length === 0
             Layout.fillWidth: true
             text: qsTr("Calculations show up here as you make them.")
-            color: "#a1a1aa"
+            color: theme.muted
             wrapMode: Text.Wrap
         }
         ListView {
