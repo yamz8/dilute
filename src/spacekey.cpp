@@ -14,6 +14,13 @@ bool SpaceKey::eventFilter(QObject *watched, QEvent *event) {
     QObject *focus = QGuiApplication::focusObject();
     if (focus && focus->property("acceptsSpace").toBool())
         return false;
+    // A dialog button activates on Space. Copying instead leaves the question
+    // stuck, and the safe answer is the one the button would have taken.
+    for (QObject *item = focus; item; item = item->parent()) {
+        const QByteArray type = item->metaObject()->className();
+        if (type.contains("Popup") || type.contains("Dialog") || type.contains("Button") || type.contains("Menu"))
+            return false;
+    }
     if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
         emit tapped();
     return true;

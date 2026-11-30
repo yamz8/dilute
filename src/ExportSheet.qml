@@ -13,9 +13,14 @@ Popup {
     width: Math.min(560, parent.width - 48)
     height: Math.min(820, parent.height - 48)
     modal: true
+    focus: true
     padding: 20
     Material.roundedScale: theme.radius
-    background: Rectangle { color: "#18181b"; radius: theme.radius; border.color: Qt.rgba(1, 1, 1, 0.08) }
+    background: Rectangle {
+        color: theme.panel
+        radius: theme.radius
+        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+    }
 
     function show(card) {
         sheet.card = card
@@ -27,10 +32,20 @@ Popup {
         spacing: 14
 
         Label { text: qsTr("Recipe card"); font.pixelSize: 18; font.bold: true }
-        CardView {
+        Flickable {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            card: sheet.card
+            contentWidth: width
+            contentHeight: cardView.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            CardView {
+                id: cardView
+                width: parent.width
+                height: Math.max(1, width * 595.28 / 419.53 * Math.max(1, pageCount))
+                card: sheet.card || ({})
+            }
+            ScrollBar.vertical: ScrollBar {}
         }
         RowLayout {
             spacing: 8
@@ -47,10 +62,20 @@ Popup {
                 onClicked: { backend.exportCard(sheet.card, "svg"); sheet.close() }
             }
             Button {
+                id: savePdf
                 text: qsTr("Save PDF")
                 highlighted: true
                 Material.roundedScale: theme.radius
                 onClicked: { backend.exportCard(sheet.card, "pdf"); sheet.close() }
+                // A highlighted caption ignores Material.foreground, so it has to
+                // be drawn in the color that reads on this accent.
+                contentItem: Label {
+                    text: savePdf.text
+                    font: savePdf.font
+                    color: theme.accentForeground
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
         }
     }

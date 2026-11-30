@@ -67,7 +67,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("C1 × V1 = C2 × V2. Fill in any three; the empty one is worked out.")
-                color: "#a1a1aa"
+                color: theme.muted
                 wrapMode: Text.Wrap
             }
             QuantityField { id: c1; Layout.fillWidth: true; label: page.labels.c1; units: page.concentrationUnits; unit: "mM"; computed: page.computed("c1") }

@@ -15,9 +15,9 @@ Rectangle {
     signal copyRequested()
     signal cardRequested()
 
-    color: "#18181b"
+    color: theme.panel
     radius: theme.radius
-    border.color: Qt.rgba(1, 1, 1, 0.08)
+    border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
 
     readonly property bool ok: !!result.ok
     readonly property var warnings: result.warnings || []
@@ -30,7 +30,7 @@ Rectangle {
         Label {
             visible: panel.ok && panel.caption !== ""
             text: panel.caption
-            color: "#a1a1aa"
+            color: theme.muted
             font.pixelSize: 13
         }
         Label {
@@ -54,7 +54,7 @@ Rectangle {
             Layout.fillWidth: true
             text: panel.result.details || ""
             wrapMode: Text.Wrap
-            color: "#a1a1aa"
+            color: theme.muted
         }
         Repeater {
             model: panel.ok ? panel.warnings : []
@@ -62,7 +62,7 @@ Rectangle {
                 required property string modelData
                 Layout.fillWidth: true
                 text: "⚠  " + modelData
-                color: "#f5a524"
+                color: theme.caution
                 wrapMode: Text.Wrap
             }
         }
@@ -70,7 +70,7 @@ Rectangle {
             visible: !panel.ok && !!panel.result.error
             Layout.fillWidth: true
             text: panel.result.error || ""
-            color: panel.result.incomplete ? "#a1a1aa" : "#ff6b6b"
+            color: panel.result.incomplete ? theme.muted : theme.danger
             wrapMode: Text.Wrap
             font.pixelSize: 15
         }

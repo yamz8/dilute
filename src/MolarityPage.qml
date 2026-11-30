@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Item {
     id: page
     property int tabIndex: 1
+    readonly property bool editorOpen: reagentEditor.opened
     signal copyRequested()
     signal cardRequested()
 
@@ -80,7 +81,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Fill in all but one of mass, concentration and volume. The molecular weight links grams and moles.")
-                color: "#a1a1aa"
+                color: theme.muted
                 wrapMode: Text.Wrap
             }
             RowLayout {

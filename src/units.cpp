@@ -230,6 +230,12 @@ std::optional<Quantity> parse(const QString &text, QString *error, const QLocale
             *error = tr("Say %(w/v) or %(v/v) rather than %");
         return std::nullopt;
     }
+    // A lone "m" is neither M nor mM. Matching it to molar is a thousand-fold error.
+    if (normalized(symbol) == "m") {
+        if (error)
+            *error = tr("Write mM or M rather than m");
+        return std::nullopt;
+    }
     const auto found = find(symbol);
     if (!found) {
         if (error)

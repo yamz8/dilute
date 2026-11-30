@@ -46,11 +46,13 @@ public:
     Q_INVOKABLE QVariantMap serial(const QVariantMap &inputs) const;
     Q_INVOKABLE QString number(double value) const;
 
+    Q_INVOKABLE void notify(const QString &text, bool error = false) { emit message(text, error); }
     Q_INVOKABLE void copy(const QString &text);
     Q_INVOKABLE void remember(int tab, const QVariantMap &inputs, const QString &summary);
     Q_INVOKABLE void clearHistory();
 
-    Q_INVOKABLE void setReagent(int index, const QString &name, const QString &mw);
+    // False, and a message, when the weight isn't a number. The list is left as it was.
+    Q_INVOKABLE bool setReagent(int index, const QString &name, const QString &mw);
     Q_INVOKABLE void addReagent();
     Q_INVOKABLE void removeReagent(int index);
     Q_INVOKABLE void resetReagents();
@@ -61,7 +63,6 @@ public:
     Q_INVOKABLE void saveRecipe(const QVariantMap &recipe);
     bool writeCard(const QString &path, const QVariantMap &card, const QString &format, QString *error);
 
-    void notify(const QString &text, bool error = false) { emit message(text, error); }
     static QString today();
 
 signals:

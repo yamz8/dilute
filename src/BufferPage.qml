@@ -42,8 +42,9 @@ Item {
             TextField {
                 id: nameField
                 property bool acceptsSpace: true
-                Layout.preferredWidth: 260
-                Layout.minimumWidth: 160
+                Layout.fillWidth: true
+                Layout.preferredWidth: 200
+                Layout.minimumWidth: 120
                 placeholderText: qsTr("Recipe name")
                 text: recipe.name
                 selectByMouse: true
@@ -53,12 +54,16 @@ Item {
             }
             QuantityField {
                 id: volume
-                Layout.preferredWidth: 240
-                Layout.minimumWidth: 200
+                Layout.preferredWidth: 210
+                Layout.minimumWidth: 180
                 label: qsTr("Final volume")
                 units: page.volumeUnits
                 text: recipe.volumeText
-                unit: recipe.volumeUnit
+                // Not a binding: the combo assigns unit, which would break one,
+                // and undo or a preset would then show a different unit than it calculates.
+                property string modelUnit: recipe.volumeUnit
+                Component.onCompleted: unit = modelUnit
+                onModelUnitChanged: unit = modelUnit
                 onEdited: recipe.setVolume(volume.text, volume.unit)
             }
             Item { Layout.fillWidth: true }
@@ -67,7 +72,10 @@ Item {
             Button { text: qsTr("Save as preset"); flat: true; Material.roundedScale: theme.radius; onClicked: recipe.savePreset() }
             ComboBox {
                 id: presets
-                Layout.preferredWidth: 220
+                Layout.fillWidth: true
+                Layout.preferredWidth: 160
+                Layout.minimumWidth: 120
+                Layout.maximumWidth: 220
                 Material.roundedScale: theme.radius
                 model: recipe.presets
                 displayText: qsTr("Load preset")
@@ -78,9 +86,9 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: "#18181b"
+            color: theme.panel
             radius: theme.radius
-            border.color: Qt.rgba(1, 1, 1, 0.08)
+            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
 
             ColumnLayout {
                 anchors.fill: parent
@@ -91,7 +99,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 8
                     component HeaderLabel: Label {
-                        color: "#a1a1aa"
+                        color: theme.muted
                         font.pixelSize: 12
                         elide: Text.ElideRight
                     }
@@ -200,7 +208,7 @@ Item {
                                     Layout.fillWidth: true
                                     visible: row.amount !== ""
                                     text: row.amount
-                                    color: row.warning !== "" ? "#f5a524" : theme.accent
+                                    color: row.warning !== "" ? theme.caution : theme.accent
                                     font.bold: true
                                     font.pixelSize: 15
                                     elide: Text.ElideRight
@@ -209,14 +217,14 @@ Item {
                                     Layout.fillWidth: true
                                     visible: row.amount !== ""
                                     text: row.isVolume ? qsTr("pipette") : qsTr("weigh")
-                                    color: "#a1a1aa"
+                                    color: theme.muted
                                     font.pixelSize: 11
                                 }
                                 Label {
                                     Layout.fillWidth: true
                                     visible: row.error !== ""
                                     text: row.error
-                                    color: "#ff6b6b"
+                                    color: theme.danger
                                     font.pixelSize: 11
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 3
@@ -244,8 +252,8 @@ Item {
             // A layout takes fillHeight from its children; this row keeps a
             // fixed height so the table gets the rest.
             Layout.fillHeight: false
-            Layout.preferredHeight: 230
-            Layout.maximumHeight: 230
+            Layout.preferredHeight: 150
+            Layout.maximumHeight: 160
             spacing: 14
 
             ScrollView {

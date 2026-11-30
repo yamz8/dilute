@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // Every shortcut, shown with ?.
 Rectangle {
     id: overlay
-    color: "#cc0e0e10"
+    color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.8)
     Material.roundedScale: theme.radius
 
     signal close()
@@ -38,8 +38,8 @@ Rectangle {
         width: Math.min(parent.width - 48, grid.implicitWidth + 64)
         height: column.implicitHeight + 48
         radius: theme.radius
-        color: "#18181b"
-        border.color: Qt.rgba(1, 1, 1, 0.08)
+        color: theme.panel
+        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
 
         ColumnLayout {
             id: column

@@ -21,4 +21,5 @@ package() {
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "$startdir/dilute.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/dilute.svg"
   install -Dm644 "$startdir/dilute.desktop" "$pkgdir/usr/share/applications/dilute.desktop"
+  install -Dm644 "$startdir/dilute.xml" "$pkgdir/usr/share/mime/packages/dilute.xml"
 }

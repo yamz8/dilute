@@ -292,6 +292,14 @@ void RecipeModel::setRecipe(const Recipe &recipe, const QString &path) {
 
 Recipe RecipeModel::recipe(QStringList *rowErrors) const { return toRecipe(m_draft, rowErrors, nullptr); }
 
+QString RecipeModel::volumeError() const {
+    if (m_draft.volumeText.trimmed().isEmpty())
+        return tr("Enter the final volume");
+    if (!Units::parseNumber(m_draft.volumeText, QLocale()))
+        return tr("“%1” isn't a number").arg(m_draft.volumeText.trimmed());
+    return {};
+}
+
 QVariantMap RecipeModel::snapshot() const { return RecipeFile::toJson(recipe()).toVariantMap(); }
 
 void RecipeModel::restore(const QVariantMap &map) {
@@ -336,8 +344,14 @@ void RecipeModel::recompute() {
                        {"incomplete", plan.answer.incomplete},
                        {"error", plan.answer.error},
                        {"warnings", plan.answer.warnings}};
-    if (plan.answer.error.isEmpty() && !rowsOk)
+    const QString volumeProblem = volumeError();
+    if (!volumeProblem.isEmpty()) {
+        result["ok"] = false;
+        result["incomplete"] = false;
+        result["error"] = volumeProblem;
+    } else if (plan.answer.error.isEmpty() && !rowsOk) {
         result["error"] = tr("Fix the components marked in red");
+    }
 
     const QString volume = Units::format(recipe.volume, figures);
     const QString title = recipe.name.isEmpty() ? tr("Untitled recipe") : recipe.name;
@@ -414,7 +428,7 @@ void RecipeModel::saveAs() {
     const QString name = fileSafe(m_draft.name).isEmpty() ? "recipe" : fileSafe(m_draft.name);
     m_backend->picker()->save(tr("Save recipe"), folder + "/" + name + ".dilute",
                               {{tr("dilute recipe"), {"*.dilute"}}}, [this](QString path) {
-                                  if (QFileInfo(path).suffix() != "dilute")
+                                  if (QFileInfo(path).suffix().compare("dilute", Qt::CaseInsensitive) != 0)
                                       path += ".dilute";
                                   if (saveTo(path))
                                       m_backend->notify(tr("Saved %1").arg(fileName()));
@@ -447,6 +461,10 @@ void RecipeModel::savePreset() {
         m_backend->notify(tr("Name the recipe to save it as a preset"), true);
         return;
     }
+    if (!volumeError().isEmpty()) {
+        m_backend->notify(volumeError(), true);
+        return;
+    }
     QStringList errors;
     toRecipe(m_draft, &errors, nullptr);
     for (const auto &error : errors)
@@ -460,7 +478,10 @@ void RecipeModel::savePreset() {
         m_backend->notify(tr("Couldn't save the preset: %1").arg(error), true);
         return;
     }
-    m_saved = m_draft;
+    // A preset is a copy. It must not pretend the open file was saved, or
+    // quitting drops those edits without asking.
+    if (m_path.isEmpty())
+        m_saved = m_draft;
     emit changed();
     emit presetsChanged();
     m_backend->notify(tr("Saved “%1” as a preset").arg(m_draft.name.trimmed()));

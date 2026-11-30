@@ -339,10 +339,17 @@ int recipe(const QStringList &arguments) {
                 object.insert("mw", component.mw);
             components << object;
         }
+        QJsonObject water = json(plan.water, figures);
+        // Water is brought to the final volume after the solids dissolve. The
+        // number is the remainder after the liquids, which equals the whole
+        // volume when everything is weighed, so it is not an amount to pipette
+        // on top of the salts.
+        water.insert("text", QString("to %1").arg(Units::format(recipe.volume, figures)));
+        water.insert("bringToVolume", true);
         print({{"name", recipe.name},
                {"volume", json(recipe.volume, figures)},
                {"components", components},
-               {"water", json(plan.water, figures)},
+               {"water", water},
                {"notes", recipe.notes},
                {"warnings", QJsonArray::fromStringList(plan.answer.warnings)}});
         return 0;

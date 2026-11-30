@@ -66,7 +66,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Each tube is filled with diluent and gets the transfer volume from the tube before it.")
-                color: "#a1a1aa"
+                color: theme.muted
                 wrapMode: Text.Wrap
             }
             QuantityField { id: start; Layout.fillWidth: true; label: qsTr("Start concentration"); units: backend.units("concentration"); unit: "mM" }
@@ -117,7 +117,7 @@ Item {
                 Layout.fillHeight: true
                 visible: page.result.ok
                 color: "transparent"
-                border.color: Qt.rgba(1, 1, 1, 0.08)
+                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
                 radius: Math.min(4, theme.radius)
 
                 ColumnLayout {
@@ -137,7 +137,7 @@ Item {
                                 leftPadding: 10
                                 verticalAlignment: Text.AlignVCenter
                                 text: modelData.title
-                                color: "#a1a1aa"
+                                color: theme.muted
                                 font.pixelSize: 12
                                 elide: Text.ElideRight
                             }
@@ -156,7 +156,7 @@ Item {
                             required property int index
                             width: table.width
                             height: 30
-                            color: index % 2 ? "transparent" : Qt.rgba(1, 1, 1, 0.03)
+                            color: index % 2 ? "transparent" : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
                             Row {
                                 anchors.fill: parent
                                 Repeater {
@@ -168,7 +168,7 @@ Item {
                                         leftPadding: 10
                                         verticalAlignment: Text.AlignVCenter
                                         text: tableRow.modelData[modelData.key]
-                                        color: modelData.key === "concentration" ? theme.accent : "#e4e4e7"
+                                        color: modelData.key === "concentration" ? theme.accent : theme.foreground
                                         font.bold: modelData.key === "concentration"
                                         elide: Text.ElideRight
                                     }

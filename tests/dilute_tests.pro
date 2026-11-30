@@ -1,4 +1,4 @@
-QT += core gui qml quick quickcontrols2 testlib dbus svg
+QT += core gui qml quick quickcontrols2 testlib dbus svg network
 CONFIG += c++20 testcase
 TARGET = dilute_tests
 TEMPLATE = app
@@ -14,6 +14,7 @@ HEADERS += \
     ../src/filepicker.h \
     ../src/recipefile.h \
     ../src/recipemodel.h \
+    ../src/spacekey.h \
     ../src/theme.h \
     ../src/translator.h \
     ../src/units.h
@@ -26,6 +27,7 @@ SOURCES += \
     ../src/cli.cpp \
     ../src/recipefile.cpp \
     ../src/recipemodel.cpp \
+    ../src/spacekey.cpp \
     ../src/theme.cpp \
     ../src/translator.cpp \
     ../src/units.cpp
